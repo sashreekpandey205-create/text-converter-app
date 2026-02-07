@@ -36,18 +36,37 @@ export async function POST(request: NextRequest) {
         // Get the generative model (using gemini-2.5-flash)
         const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
 
-        // Create the prompt based on the mode
-        const prompt = mode === 'active-to-passive'
+        // Create the conversion prompt based on the mode
+        const conversionPrompt = mode === 'active-to-passive'
             ? `Convert the following text from active voice to passive voice. Only return the converted text without any explanations or additional commentary:\n\n${text}`
             : `Convert the following text from passive voice to active voice. Only return the converted text without any explanations or additional commentary:\n\n${text}`;
 
-        // Generate content
-        const result = await model.generateContent(prompt);
-        const response = await result.response;
-        const convertedText = response.text();
+        // Create the grammar explanation prompt
+        const fromVoice = mode === 'active-to-passive' ? 'active' : 'passive';
+        const toVoice = mode === 'active-to-passive' ? 'passive' : 'active';
+        const explanationPrompt = `Explain the grammatical rules used to convert this sentence from ${fromVoice} voice to ${toVoice} voice. Keep it simple for a beginner.
+
+Focus on:
+- How the subject and object positions change
+- How the verb form changes (including auxiliary verbs like "was", "were", "is", "are")
+- When and why "by" is used (or omitted)
+
+Be concise - use 2-3 short bullet points maximum.
+
+Sentence: "${text}"`;
+
+        // Generate both responses in parallel for better performance
+        const [conversionResult, explanationResult] = await Promise.all([
+            model.generateContent(conversionPrompt),
+            model.generateContent(explanationPrompt),
+        ]);
+
+        const convertedText = conversionResult.response.text();
+        const grammarInsight = explanationResult.response.text();
 
         return NextResponse.json({
             convertedText: convertedText.trim(),
+            grammarInsight: grammarInsight.trim(),
             originalText: text,
             mode: mode,
         });
